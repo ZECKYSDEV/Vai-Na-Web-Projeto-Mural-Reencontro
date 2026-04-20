@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mural Reencontro - Empower 5.0</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f4; margin: 0; padding: 20px; }
+        .app { max-width: 600px; margin: auto; background: white; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        
+        /* Ordem das Abas: Avisos -> Buscar -> Recado */
+        .tabs { display: flex; background: #2c3e50; }
+        .tab { flex: 1; padding: 15px; color: white; border: none; background: none; cursor: pointer; font-weight: bold; font-size: 0.9em; }
+        .tab.active { background: #f39c12; color: #2c3e50; }
+        
+        .container { padding: 20px; display: none; }
+        .container.active { display: block; }
+        
+        input, textarea, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .btn { background: #27ae60; color: white; border: none; padding: 15px; width: 100%; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        
+        .card { padding: 15px; margin-bottom: 10px; border-radius: 4px; border-left: 5px solid #3498db; background: #e8f4fd; }
+        .card-pessoal { border-left-color: #f39c12; background: #f9f9f9; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="tabs">
+        <button class="tab active" onclick="switchTab('comunidade')">📢 Avisos</button>
+        <button class="tab" onclick="switchTab('busca')">🔎 Buscar Familiar</button>
+        <button class="tab" onclick="switchTab('cadastro')">✏️ Deixar Recado</button>
+    </div>
+
+    <div id="comunidade" class="container active">
+        <h3>📢 Avisos Gerais das Equipes de Apoio</h3>
+        <p style="font-size: 0.8em; color: #666;">Informações centralizadas para a comunidade.</p>
+        <div id="resComunidade"></div>
+    </div>
+
+    <div id="busca" class="container">
+        <h3>🔎 Localizar Familiar</h3>
+        <input type="text" id="q_nome" placeholder="Nome">
+        <input type="text" id="q_sobrenome" placeholder="Sobrenome">
+        <input type="number" id="q_idade" placeholder="Idade aproximada">
+        <button class="btn" style="background:#2c3e50" onclick="buscarRecados()">Pesquisar no Mural</button>
+        <div id="resBusca" style="margin-top:20px;"></div>
+    </div>
+
+    <div id="cadastro" class="container">
+        <input type="text" id="autor" placeholder="Seu nome">
+        <select id="tipo" onchange="toggleCampos()">
+            <option value="comunidade">Aviso para a Comunidade</option>
+            <option value="pessoal" selected>Recado para Familiar</option>
+        </select>
+        
+        <div id="campos_pessoais">
+            <hr>
+            <p style="font-size: 0.9em; font-weight: bold;">Dados do Destinatário:</p>
+            <input type="text" id="d_nome" placeholder="Nome">
+            <input type="text" id="d_sobrenome" placeholder="Sobrenome">
+            <input type="number" id="d_idade" placeholder="Idade">
+        </div>
+        
+        <textarea id="msg" rows="4" placeholder="Escreva sua mensagem aqui..."></textarea>
+        <button class="btn" onclick="enviarRecado()">Publicar via Satélite</button>
+    </div>
+</div>
+
+<script>
+    // Inicializa carregando a primeira aba (Avisos)
+    window.onload = carregarComunidade;
+
+    function switchTab(id) {
+        document.querySelectorAll('.container').forEach(c => c.classList.remove('active'));
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        event.currentTarget.classList.add('active');
+        if(id === 'comunidade') carregarComunidade();
+    }
+
+    function toggleCampos() {
+        const isPessoal = document.getElementById('tipo').value === 'pessoal';
+        document.getElementById('campos_pessoais').style.display = isPessoal ? 'block' : 'none';
+    }
+
+    async function enviarRecado() {
+        const dados = {
+            autor: document.getElementById('autor').value,
+            dest_nome: document.getElementById('d_nome').value || 'Geral',
+            dest_sobrenome: document.getElementById('d_sobrenome').value || 'Comunidade',
+            dest_idade: document.getElementById('d_idade').value || 0,
+            mensagem: document.getElementById('msg').value,
+            tipo: document.getElementById('tipo').value
+        };
+        await fetch('/api/mural', { 
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'}, 
+            body: JSON.stringify(dados) 
+        });
+        alert("Mensagem enviada com sucesso!");
+        switchTab('comunidade'); // Retorna para a aba de avisos após enviar
+    }
+
+    async function buscarRecados() {
+        const n = document.getElementById('q_nome').value;
+        const s = document.getElementById('q_sobrenome').value;
+        const i = document.getElementById('q_idade').value;
+        const res = await fetch(`/api/mural/buscar?nome=${n}&sobrenome=${s}&idade=${i}`);
+        const dados = await res.json();
+        const div = document.getElementById('resBusca');
+        div.innerHTML = dados.length ? dados.map(r => `
+            <div class="card card-pessoal">
+                <strong>PARA: ${r.dest_nome} ${r.dest_sobrenome} (${r.dest_idade} anos)</strong>
+                <p>${r.mensagem}</p>
+                <small>De: ${r.autor} | ${new Date(r.data_envio).toLocaleString()}</small>
+            </div>`).join('') : '<p>Nenhum registro encontrado.</p>';
+    }
+
+    async function carregarComunidade() {
+        const res = await fetch('/api/mural/comunidade');
+        const dados = await res.json();
+        const div = document.getElementById('resComunidade');
+        div.innerHTML = dados.length ? dados.map(r => `
+            <div class="card">
+                <strong>⚠️ AVISO À COMUNIDADE</strong>
+                <p>${r.mensagem}</p>
+                <small>Postado por: ${r.autor} | ${new Date(r.data_envio).toLocaleString()}</small>
+            </div>`).join('') : '<p>Sem avisos no momento.</p>';
+    }
+</script>
+</body>
+</html>
